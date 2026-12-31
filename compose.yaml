@@ -1,0 +1,22 @@
+services:
+  repo-keeper:
+    image: repo-keeper:1.0.0-${RK_ARCH:-amd64}
+    pull_policy: never
+    user: "${PUID:-1000}:${PGID:-1000}"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:mode=1777
+    volumes:
+      - ./config:/work/config:ro
+      - ./data:/work/data
+      - ./storage:/work/storage
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

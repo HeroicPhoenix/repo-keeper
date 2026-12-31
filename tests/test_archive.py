@@ -105,3 +105,23 @@ class BackupTest(unittest.TestCase):
         git(restored, "checkout", "HEAD~2")
         git(restored, "lfs", "checkout")
         self.assertEqual((restored / "test.bin").read_text(), "old")
+
+    def test_branch_change_zip_and_submodule(self):
+        self.commit("start")
+        self.local("branch", "dev")
+        self.backup()
+        self.project["default_branch"] = "dev"
+        self.assertEqual(self.backup()[0], "updated")
+        self.local("switch", "dev")
+        commit = git(self.source, "rev-parse", "HEAD")
+        self.local("update-index", "--add", "--cacheinfo", f"160000,{commit},dependency")
+        (self.source / ".gitmodules").write_text(
+            '[submodule "dependency"]\npath = dependency\nurl = https://github.com/demo/app.git\n')
+        self.local("add", ".gitmodules")
+        self.local("commit", "-m", "pin dependency")
+        info = self.backup(include_zip=False)[2]
+        self.assertEqual(info["submodules"], [dict(path="dependency", repository="demo/app", commit=commit)])
+        self.assertFalse(list(self.out.glob("*.zip")))
+        dest = self.root / "offline"
+        restore(generations(self.out)[0], dest, mirror=True)
+        self.assertEqual(git(dest, "symbolic-ref", "HEAD"), "refs/heads/dev")
