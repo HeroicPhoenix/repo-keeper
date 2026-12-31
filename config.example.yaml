@@ -1,0 +1,12 @@
+# 复制为 config/config.yaml。令牌单独保存到 config/github_token。
+timezone: Asia/Shanghai
+schedule: "02:00"
+workers: 2
+retries: 3
+keep: 3                   # 设为 0 时保留所有版本
+zip: true
+zip_exclude: []           # 例 ["owner/large-project"]
+min_free_mb: 512
+audit_days: 30            # 定期再做一次离线恢复检查
+# 默认只包含个人账号拥有的仓库。其他授权仓库可按完整名称显式加入。
+extra_repos: []
