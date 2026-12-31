@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.env*
+!.env.example
+/config/
+/storage/
+/data/
+/dist/
+/restore/
+*.bundle
+*.tar
+*.tar.gz
+*.zip
+*.log
+*.sqlite*
