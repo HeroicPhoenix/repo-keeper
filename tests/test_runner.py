@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 
+from repo_keeper.git import update as update_mirror
 from repo_keeper.github import discover, project, request
 from repo_keeper.runner import check_dependencies, directory_for, locked, run, slot
 from repo_keeper.settings import load
@@ -100,3 +101,20 @@ class RunnerTest(unittest.TestCase):
         path.write_text("keep: -1")
         with self.assertRaises(ValueError):
             load(self.root)
+
+    def test_backup_stages_on_archive_volume(self):
+        source = self.root / "source"
+        subprocess.run(["git", "init", "-b", "main", str(source)], check=True, capture_output=True)
+        (source / "sample.txt").write_text("sample\n")
+        subprocess.run(["git", "-C", str(source), "add", "sample.txt"], check=True)
+        subprocess.run(["git", "-C", str(source), "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid", "-c", "core.hooksPath=/dev/null",
+                        "commit", "-m", "Sample"], check=True, capture_output=True)
+        item = project(sample(1))
+        item["url"] = str(source)
+        with patch("repo_keeper.runner.discover", return_value=[item]), \
+             patch("repo_keeper.runner.update", side_effect=lambda repo, url, branch, _: update_mirror(repo, url, branch)):
+            self.assertTrue(run(self.cfg))
+        self.assertTrue(list((self.cfg.backups / "github").rglob("*.bundle")))
+        self.assertTrue((self.cfg.backups / ".staging").is_dir())
+        self.assertFalse((self.cfg.storage / "staging").exists())

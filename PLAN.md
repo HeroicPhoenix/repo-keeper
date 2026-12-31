@@ -35,10 +35,10 @@
 │   ├── mirrors/123456.git/
 │   ├── state.sqlite3
 │   └── reports/
-└── storage/                        # 单个读写挂载，保证同文件系统发布
-    ├── staging/                    # 临时产物，不参与同步
-    └── backups/                    # 群晖只同步此目录
-        └── github/
+└── storage/
+    └── backups/                    # 可独立挂载到群晖共享目录
+        ├── .staging/               # 与正式归档在同一个挂载内
+        └── github/                 # 群晖同步此目录
             └── my-account/
                 ├── project-a--123456/
                 │   ├── 2026-12-31T020000Z.bundle

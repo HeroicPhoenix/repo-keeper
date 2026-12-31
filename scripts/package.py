@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 OUT = ROOT / "dist" / "release" / VERSION
 
 
@@ -32,7 +32,7 @@ def package(arch):
         z.writestr("compose.yaml", compose)
         z.write(ROOT / "config.example.yaml", "config/config.yaml")
         z.writestr("data/", "")
-        z.writestr("storage/", "")
+        z.writestr("storage/backups/", "")
         z.writestr("安装说明.txt", (
             f"Repo Keeper {VERSION}  ·  {arch}\n\n"
             f"1. 用群晖 Container Manager 导入 {tar.name}。\n"
@@ -40,7 +40,7 @@ def package(arch):
             "3. 新建纯文本文件 config/github_token，写入 GitHub 只读令牌。\n"
             "4. 确认运行用户可读取 config，并能写入 data 和 storage。\n"
             "5. 使用 compose.yaml 创建项目。默认从群晖 IP 的 12087 端口访问管理页。\n"
-            "6. 仅将 storage/backups 交给群晖同步。详细步骤及恢复方法见 README.md。\n"
+            "6. 可单独修改备份挂载的主机路径。将该目录下的 github/ 交给群晖同步。详细步骤见 README.md。\n"
         ))
     with zipfile.ZipFile(output) as z:
         if z.testzip() is not None:

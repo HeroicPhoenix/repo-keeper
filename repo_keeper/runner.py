@@ -27,7 +27,7 @@ def slot(cfg, now):
 
 
 def directory_for(cfg, item):
-    base = cfg.storage / "backups" / "github"
+    base = cfg.backups / "github"
     suffix = "--" + str(item["id"])
     found = list(base.glob("*/*" + suffix))
     if len(found) > 1:
@@ -50,9 +50,9 @@ def backup(cfg, item, audit, log=lambda *args: None):
     repo = mirror(cfg, item)
     minimum = cfg.min_free_mb * 1024**2
     try:
-        cfg.storage.mkdir(parents=True, exist_ok=True)
+        cfg.backups.mkdir(parents=True, exist_ok=True)
         ensure_space(cfg.data, minimum)
-        ensure_space(cfg.storage, minimum)
+        ensure_space(cfg.backups, minimum)
         for attempt in range(cfg.retries + 1):
             try:
                 log("info", "fetch", name)
@@ -63,7 +63,7 @@ def backup(cfg, item, audit, log=lambda *args: None):
                 directory = directory_for(cfg, item)
                 log("info", "archive", name)
                 status, size, info = snapshot(
-                    repo, item, current, directory, cfg.storage / "staging",
+                    repo, item, current, directory, cfg.backups / ".staging",
                     include_zip=cfg.zip and item["full_name"] not in cfg.zip_exclude,
                     token_file=cfg.token, minimum=minimum, keep=cfg.keep, audit=audit)
                 result.update(status=status, published_bytes=size, version=info["created"],

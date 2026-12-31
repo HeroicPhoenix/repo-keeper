@@ -33,6 +33,10 @@ class Settings:
     def storage(self):
         return self.root / "storage"
 
+    @property
+    def backups(self):
+        return self.storage / "backups"
+
 
 def load(root):
     root = root.resolve()

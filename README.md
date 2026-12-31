@@ -1,6 +1,6 @@
 # Repo Keeper
 
-按项目备份 GitHub 个人账号下的代码和历史。容器每天在北京时间 02:00 检查仓库，新项目自动加入，已有项目用本地裸镜像增量拉取。只把 `storage/backups/` 交给群晖同步。网页管理后台与备份任务共用一个 Python 镜像及本地 SQLite 数据。
+按项目备份 GitHub 个人账号下的代码和历史。容器每天在北京时间 02:00 检查仓库，新项目自动加入，已有项目用本地裸镜像增量拉取。正式归档由群晖同步，网页管理后台与备份任务共用一个 Python 镜像及本地 SQLite 数据。
 
 ## 在群晖部署
 
@@ -9,7 +9,7 @@
 3. 准备下列目录。升级时沿用原来的三个挂载目录，保留已有备份和历史。镜像默认以 UID/GID `1000:1000` 运行，需能读取 `config/`，并写入 `data/` 和 `storage/`。如果现有文件归其他用户所有，可在 Compose 服务中直接填写对应的 `user: "UID:GID"`。
 
 ```sh
-mkdir -p config data storage
+mkdir -p config data storage/backups
 cp -n config.example.yaml config/config.yaml
 ```
 
@@ -27,9 +27,11 @@ docker compose up -d
 
 ## 群晖同步目录
 
-在群晖的备份或同步任务中选择 **`compose.yaml` 所在目录下的 `storage/backups/`**。例如，项目放在 `/volume1/docker/repo-keeper` 时，同步路径就是 `/volume1/docker/repo-keeper/storage/backups/`。目录在写入备份时创建，每个项目的 Bundle、清单、源码 ZIP 和所需 LFS 文件都保存在这里。
+Compose 为备份目录提供单独的挂载 `./storage/backups:/work/storage/backups`。默认可继续使用原来的备份目录。要改用其他共享目录或硬盘，只改这行左侧的群晖路径，例如 `/volume2/github-backups:/work/storage/backups`。请先创建目录并授予容器运行用户写入权限。如需保留历史，停掉旧容器后把原备份目录的 `github/` 复制到新目录，再用新版镜像启动。第一次使用独立挂载前，请确保已拉取包含此功能的镜像。
 
-只同步这个子目录。项目根目录、`config/`、`data/` 和 `storage/staging/` 分别含有部署配置、凭据、运行状态或临时文件。
+在群晖同步任务中选择该挂载目录下的 **`github/`**。沿用默认挂载且项目位于 `/volume1/docker/repo-keeper` 时，路径为 `/volume1/docker/repo-keeper/storage/backups/github/`。使用上面的独立目录时，路径为 `/volume2/github-backups/github/`。
+
+软件会在同一个挂载内的 `.staging/` 创建临时包，使校验完成的文件可以原子发布到 `github/`。同步范围只需覆盖 `github/` 内的 Bundle、清单、源码 ZIP 和所需 LFS 文件。
 
 ## 使用管理后台
 
@@ -42,8 +44,8 @@ docker compose up -d
 ## 从源码构建
 
 ```sh
-docker build --platform linux/amd64 -t repo-keeper:1.1.0-amd64 .
-docker save -o repo-keeper-1.1.0-amd64.tar repo-keeper:1.1.0-amd64
+docker build --platform linux/amd64 -t repo-keeper:1.1.1-amd64 .
+docker save -o repo-keeper-1.1.1-amd64.tar repo-keeper:1.1.1-amd64
 ```
 
 ARM64 主机替换命令中的架构。群晖离线导入对应的 tar 镜像后，直接把 Compose 的 `image` 改为导入的本地标签，并添加 `pull_policy: never`。本地同时构建两种架构后可运行 `python3 scripts/package.py` 生成安装包，包内 Compose 已设置对应的本地镜像。凭据、运行数据和备份不进入构建上下文。
@@ -63,10 +65,10 @@ python3 -m venv .venv
 配置项见 [config.example.yaml](config.example.yaml)。时间字符串请加引号。默认并发 2，Git 或 API 暂时失败最多重试 3 次。每次 Git 子进程超时 1 小时。空间下限是预检阈值，请另预留打包、校验和并发任务所需的临时空间。
 
 - 默认覆盖令牌可见的自有仓库，包括归档、Fork 和私有项目。令牌未授权的私有仓库可能无法发现。extra_repos 只适用于同一令牌可读的额外项目。空仓库只记录状态。列表分页失败时本轮终止。已知项目消失时报告 missing 并保留本地副本。
-- 每个项目的目录形如 `storage/backups/github/owner/name--123456/`。按数字 ID 识别改名。默认保留 3 次变化的完整 Bundle 及清单，keep 设为 0 可关闭历史轮换。额外保留 1 份默认分支 ZIP，由 zip 和 zip_exclude 控制。每次新的 Git 版本都需要按整包估算同步量。
+- 每个项目在备份挂载内的目录形如 `github/owner/name--123456/`。按数字 ID 识别改名。默认保留 3 次变化的完整 Bundle 及清单，keep 设为 0 可关闭历史轮换。额外保留 1 份默认分支 ZIP，由 zip 和 zip_exclude 控制。每次新的 Git 版本都需要按整包估算同步量。
 - JSON 清单最后发布。云端可能先看到清单，下载后请先校验。检查归档时会读取完整文件，未变化的文件不重写。新包发布前进行 Git 镜像恢复和 fsck，每隔 audit_days 再复查当前版本。
 - Git LFS 原件单独放入 lfs-*.tar，清单引用的对象包需一并保存。ZIP 可能包含指针或受 export-ignore 影响。子模块仅检查默认分支的固定提交能否在已备份的目标仓库中找到，无法识别的 URL 会告警。子模块需单独恢复。平台上的议题、讨论、Wiki、发行附件、未推送的内容及两次运行间已经删除的提交不保证覆盖。
-- `data/` 包含镜像、SQLite 状态和运行报告。不要同步 config、data 或 storage/staging。报告含项目名，保持私有。备份为未加密的标准文件，历史中也可能有敏感信息。按需要在群晖配置加密、独立版本保留和告警。应用无法确认云端上传完成或防止同步工具传播删除。
+- `data/` 包含镜像、SQLite 状态和运行报告。同步任务无需包含 `config/`、`data/` 或临时归档。报告含项目名，保持私有。备份为未加密的标准文件，历史中也可能有敏感信息。按需要在群晖配置加密、独立版本保留和告警。应用无法确认云端上传完成或防止同步工具传播删除。
 
 ## 离线恢复
 

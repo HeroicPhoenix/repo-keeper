@@ -3,11 +3,6 @@ services:
     image: crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com/machenkai/repo-keeper:latest
     container_name: repo-keeper
     restart: always
-    init: true
-    read_only: true
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
     tmpfs:
       - /tmp:mode=1777
     environment:
@@ -19,8 +14,4 @@ services:
       - ./config:/work/config:ro
       - ./data:/work/data
       - ./storage:/work/storage
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      - ./storage/backups:/work/storage/backups # 可将左侧改为群晖共享目录的绝对路径
