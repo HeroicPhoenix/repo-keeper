@@ -1,34 +1,53 @@
 import base64
 import json
+import socket
+import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timezone
-from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
+import uvicorn
+
+from repo_keeper.git import update
 from repo_keeper.schedule import bounds, get_schedule, save_schedule
 from repo_keeper.settings import Settings
-from repo_keeper.web import Dashboard, handler
+from repo_keeper.web import create_app
 
 
 class WebTest(unittest.TestCase):
     def setUp(self):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
-        self.cfg = Settings(Path(root.name))
-        self.dashboard = Dashboard(self.cfg)
+        self.cfg = Settings(Path(root.name), min_free_mb=0)
+        schedule = dict(frequency="daily", time="02:00", hours=6, weekday=0, timezone="Asia/Shanghai")
+        save_schedule(self.cfg, schedule, datetime.now(timezone.utc))
         self.opener = build_opener(ProxyHandler({}))
         self.authorization = "Basic " + base64.b64encode(b"admin:test-password").decode()
-        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.dashboard, b"admin:test-password"))
-        self.url = f"http://127.0.0.1:{server.server_port}"
-        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        with patch.dict("os.environ", {"RK_WEB_PASSWORD": "test-password", "RK_WEB_USER": "admin"}):
+            app = create_app(self.cfg)
+        server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level="error"))
+        worker = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         worker.start()
-        self.addCleanup(worker.join)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
+        self.addCleanup(worker.join, 5)
+        self.addCleanup(setattr, server, "should_exit", True)
+        self.wait_until(lambda: server.started)
+
+    def wait_until(self, predicate):
+        deadline = time.monotonic() + 5
+        while not predicate():
+            if time.monotonic() >= deadline:
+                self.fail("Timed out waiting for the dashboard")
+            time.sleep(0.02)
 
     def request(self, path, data=None, authenticated=True, csrf=True):
         headers = {"Authorization": self.authorization} if authenticated else {}
@@ -58,10 +77,46 @@ class WebTest(unittest.TestCase):
         with self.assertRaises(HTTPError) as invalid:
             self.request("/api/schedule", dict(schedule, time="24:01"))
         self.assertEqual(invalid.exception.code, 400)
-        self.assertEqual(self.request("/api/run", {})[0], 202)
-        with self.assertRaises(HTTPError) as conflict:
-            self.request("/api/run", {})
-        self.assertEqual(conflict.exception.code, 409)
+
+    def test_manual_check_creates_backup_and_history(self):
+        source = self.cfg.root / "source"
+        subprocess.run(["git", "init", "-b", "main", str(source)], check=True, capture_output=True)
+        (source / "sample.txt").write_text("test content\n")
+        subprocess.run(["git", "-C", str(source), "add", "sample.txt"], check=True)
+        subprocess.run(["git", "-C", str(source), "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid", "-c", "core.hooksPath=/dev/null",
+                        "commit", "-m", "Sample"], check=True, capture_output=True)
+        item = dict(id=9, full_name="example/project", url=str(source), default_branch="main")
+        entered, release = threading.Event(), threading.Event()
+
+        def discover_projects(cfg):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("Test did not release discovery")
+            return [item]
+
+        def fetch_mirror(repo, url, branch, token_file):
+            return update(repo, url, branch)
+
+        with patch("repo_keeper.runner.discover", side_effect=discover_projects), \
+             patch("repo_keeper.runner.update", side_effect=fetch_mirror):
+            try:
+                self.assertEqual(self.request("/api/run", {})[0], 202)
+                self.assertTrue(entered.wait(5))
+                active = self.request("/api/state")[1]["active"]
+                self.assertEqual(active["trigger"], "manual")
+                self.assertIn("discover", [event["action"] for event in active["events"]])
+                with self.assertRaises(HTTPError) as conflict:
+                    self.request("/api/run", {})
+                self.assertEqual(conflict.exception.code, 409)
+            finally:
+                release.set()
+            self.wait_until(lambda: self.request("/api/history")[1]["total"] == 1)
+        item = self.request("/api/history")[1]["rows"][0]
+        self.assertEqual((item["trigger"], item["ok"], item["counts"]["updated"]), ("manual", True, 1))
+        report = self.request("/api/runs/" + item["id"])[1]
+        self.assertIn("archive", [event["action"] for event in report["events"]])
+        self.assertTrue(list((self.cfg.backups / "github").rglob("*.bundle")))
 
     def test_legacy_history_pagination_and_logs(self):
         reports = self.cfg.data / "reports"

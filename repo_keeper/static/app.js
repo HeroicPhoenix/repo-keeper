@@ -10,7 +10,7 @@ const labels = {
 const weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const view = document.querySelector("#view");
 const dialog = document.querySelector("#details");
-let state, historyPage = 1, pagedHistory, noticeTimer, refreshing = false, queuedUntil = 0;
+let state, historyPage = 1, pagedHistory, noticeTimer, refreshing = false, runSubmitting = false;
 let formDirty = false;
 
 function esc(value) {
@@ -63,7 +63,7 @@ function logs(events) {
   </li>`).join("")}</ol>`;
 }
 function table(rows) {
-  if (!rows.length) return empty("暂无运行记录。可在概览中立即备份。");
+  if (!rows.length) return empty("暂无运行记录。可在概览中立即检查并备份。");
   return `<div class="table-wrap"><table><thead><tr>
     <th>开始时间</th><th>状态</th><th>触发方式</th><th>扫描</th><th>已备份</th><th>失败</th><th>写入</th><th>用时</th><th>详情</th>
   </tr></thead><tbody>${rows.map(run => `<tr>
@@ -87,12 +87,12 @@ function chart(rows) {
 }
 function overview() {
   const rows = state.history.rows, recent = rows[0], live = state.active;
-  const waiting = Date.now() < queuedUntil;
-  const action = `<button class="button" id="run-now" ${live || waiting ? "disabled" : ""}>▶ <span>${live ? "正在备份" : waiting ? "等待启动" : "立即备份"}</span></button>`;
+  const waiting = state.queued || runSubmitting;
+  const action = `<button class="button" id="run-now" ${live || waiting ? "disabled" : ""}>▶ <span>${live ? "正在备份" : waiting ? "等待启动" : "立即检查并备份"}</span></button>`;
   const livePanel = live ? `<section class="panel live-panel"><div class="section-head">
     <div><h2>当前运行</h2><p>${date(live.start)} · 已处理 ${live.completed} 个仓库</p></div>
     ${pill("运行中", "live")}</div>${logs(live.events.slice().reverse())}</section>` : "";
-  return headline("备份概览", "查看 GitHub 仓库的拉取、归档和写入情况。", action) +
+  return headline("备份概览", "查看 GitHub 仓库的拉取、归档和写入情况，可随时检查并备份。", action) +
     `<div class="metrics">
       ${metric("扫描仓库", recent?.discovered ?? "—", recent ? "最近一次运行" : "等待首次运行")}
       ${metric("已备份", recent?.counts.updated ?? "—", recent ? "无变化 " + recent.counts.unchanged + " 个" : "暂无数据")}
@@ -179,8 +179,7 @@ async function refresh(force = false) {
   const connection = document.querySelector("#connection");
   try {
     state = await api("/api/state");
-    if (state.active) queuedUntil = 0;
-    connection.textContent = state.active ? "备份运行中" : "服务已连接";
+    connection.textContent = state.active ? "备份运行中" : state.queued ? "备份已排队" : "服务已连接";
     connection.classList.remove("offline");
     render(force);
   } catch (error) {
@@ -226,15 +225,20 @@ view.addEventListener("click", async event => {
       view.querySelector(".pagination button:not(:disabled)")?.focus();
     } catch (error) { notice(error.message, true); button.disabled = false; }
   }
-  if (button.id === "run-now") {
-    button.disabled = true;
+  if (button.id === "run-now" && !runSubmitting) {
+    runSubmitting = true;
+    render(true);
     try {
       await api("/api/run", {});
-      queuedUntil = Date.now() + 5000;
+      state.queued = true;
+      notice("已提交检查和备份任务");
+    } catch (error) {
+      notice(error.message, true);
+    } finally {
+      runSubmitting = false;
       render(true);
-      notice("已提交备份任务");
       await refresh(true);
-    } catch (error) { notice(error.message, true); button.disabled = false; }
+    }
   }
 });
 view.addEventListener("input", event => {

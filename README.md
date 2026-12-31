@@ -1,6 +1,6 @@
 # Repo Keeper
 
-按项目备份 GitHub 个人账号下的代码和历史。容器每天在北京时间 02:00 检查仓库，新项目自动加入，已有项目用本地裸镜像增量拉取。正式归档由群晖同步，网页管理后台与备份任务共用一个 Python 镜像及本地 SQLite 数据。
+按项目备份 GitHub 个人账号下的代码和历史。容器每天在北京时间 02:00 检查仓库，新项目自动加入，已有项目用本地裸镜像增量拉取。正式归档由群晖同步。FastAPI 管理后台与备份任务共用一个 Python 镜像及本地 SQLite 数据。
 
 ## 在群晖部署
 
@@ -39,7 +39,7 @@ Compose 将项目下的 `./backups` 挂载到容器的 `/work/backups`。要改�
 
 ## 使用管理后台
 
-- **备份概览**显示最近一次运行统计、最近 10 次备份趋势、当前任务和下次执行时间。可以立即启动一次备份，同步显示拉取、检查打包和重试等事件。
+- **备份概览**显示最近一次运行统计、最近 10 次备份趋势、当前任务和下次执行时间。点击 **立即检查并备份** 会立刻启动一次 GitHub 仓库检查，增量拉取变化并发布构建完成的归档，未变化的仓库跳过打包。页面显示任务排队、运行进度和历史记录。百度网盘或 OSS 的上传仍由群晖同步任务执行。
 - **运行历史**支持分页和单次运行详情，包含每个仓库的结果、写入大小、耗时和运行日志。旧 JSON 报告仍可查看，详情会根据旧报告记录的结果还原可用日志。
 - **定时设置**支持每天、每周或每隔数小时，时间按选定时区解释。设置保存在 `data/schedule.json`，优先于 `config.yaml` 或环境提供的初始时间。保存后从下一次计划时间执行。默认北京时间 02:00，首次启动会补跑最近一次到期任务。重启时错过多次计划只补跑最近的一次。
 - 任务问题可在运行详情、`data/reports/` 或 `docker compose logs --tail=100 repo-keeper` 查看。命令行仍可使用 `docker compose run --rm repo-keeper run` 手动执行。自动和手动任务共用同一个运行锁。
@@ -48,8 +48,8 @@ Compose 将项目下的 `./backups` 挂载到容器的 `/work/backups`。要改�
 ## 从源码构建
 
 ```sh
-docker build --platform linux/amd64 -t repo-keeper:1.1.2-amd64 .
-docker save -o repo-keeper-1.1.2-amd64.tar repo-keeper:1.1.2-amd64
+docker build --platform linux/amd64 -t repo-keeper:1.2.0-amd64 .
+docker save -o repo-keeper-1.2.0-amd64.tar repo-keeper:1.2.0-amd64
 ```
 
 ARM64 主机替换命令中的架构。群晖离线导入对应的 tar 镜像后，直接把 Compose 的 `image` 改为导入的本地标签，并添加 `pull_policy: never`。本地同时构建两种架构后可运行 `python3 scripts/package.py` 生成安装包，包内 Compose 已设置对应的本地镜像。凭据、运行数据和备份不进入构建上下文。
