@@ -22,23 +22,23 @@ def package(arch):
         config = json.load(image.extractfile(manifest["Config"]))
         if tag not in manifest["RepoTags"] or config["architecture"] != arch:
             raise ValueError("Wrong Docker image or architecture")
-    env = (ROOT / ".env.example").read_text()
-    env += f"\nRK_IMAGE={tag}\nRK_PULL_POLICY=never\n"
+    compose = (ROOT / "compose.yaml").read_text().splitlines(keepends=True)
+    compose = "".join(f"    image: {tag}\n    pull_policy: never\n"
+                      if line.startswith("    image: ") else line for line in compose)
     output = OUT / (name + "-synology.zip")
     with zipfile.ZipFile(output, "w") as z:
         z.write(tar, tar.name)
         z.write(ROOT / "README.md", "README.md")
-        z.write(ROOT / "compose.yaml", "compose.yaml")
+        z.writestr("compose.yaml", compose)
         z.write(ROOT / "config.example.yaml", "config/config.yaml")
-        z.writestr(".env", env)
         z.writestr("data/", "")
         z.writestr("storage/", "")
         z.writestr("安装说明.txt", (
             f"Repo Keeper {VERSION}  ·  {arch}\n\n"
             f"1. 用群晖 Container Manager 导入 {tar.name}。\n"
-            "2. 显示隐藏文件，按群晖实际运行账号设置 .env 内的 PUID、PGID。\n"
+            "2. 在 compose.yaml 设置 RK_WEB_USER 和 RK_WEB_PASSWORD（至少 12 字符）。\n"
             "3. 新建纯文本文件 config/github_token，写入 GitHub 只读令牌。\n"
-            "4. 将至少 12 字符的管理密码写入 config/web_password，确认挂载目录权限。\n"
+            "4. 确认运行用户可读取 config，并能写入 data 和 storage。\n"
             "5. 使用 compose.yaml 创建项目。默认从群晖 IP 的 12087 端口访问管理页。\n"
             "6. 仅将 storage/backups 交给群晖同步。详细步骤及恢复方法见 README.md。\n"
         ))

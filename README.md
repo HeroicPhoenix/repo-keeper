@@ -4,9 +4,9 @@
 
 ## 在群晖部署
 
-1. 在 Container Manager 创建项目，使用仓库的 `compose.yaml`，并复制 `.env.example` 为 `.env`。默认镜像为 `crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com/machenkai/repo-keeper:latest`。如果 ACR 仓库路径不同，用 `RK_IMAGE` 覆盖。私有镜像需先在 Container Manager 添加 ACR 登录凭据，或在群晖上执行 `docker login crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com`。
-2. 设置 `.env` 的 PUID、PGID。备份进程需要读取 `config/`，写入 `data/` 和 `storage/`。升级时沿用这三个目录，已有备份与历史会继续可用。
-3. 在项目目录执行以下命令。已有配置请保留。
+1. 在 Container Manager 创建项目，使用仓库的 `compose.yaml`。镜像地址已写在 `image` 字段。私有镜像需先在 Container Manager 添加 ACR 登录凭据，或在群晖上执行 `docker login crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com`。
+2. 在群晖的 `compose.yaml` 中填写 `RK_WEB_USER` 和 `RK_WEB_PASSWORD`。用户名默认是 `admin`，密码至少 12 字符。仅在部署副本中填写真实密码，避免提交到 Git。
+3. 准备下列目录。升级时沿用原来的三个挂载目录，保留已有备份和历史。镜像默认以 UID/GID `1000:1000` 运行，需能读取 `config/`，并写入 `data/` 和 `storage/`。如果现有文件归其他用户所有，可在 Compose 服务中直接填写对应的 `user: "UID:GID"`。
 
 ```sh
 mkdir -p config data storage
@@ -14,8 +14,6 @@ cp -n config.example.yaml config/config.yaml
 ```
 
 将 GitHub 的细粒度令牌填入 `config/github_token`，一行纯文本。备份个人账号全部现有及未来的仓库时，选择个人账号、All repositories 和 Contents 只读，保留 Metadata 只读。[GitHub 令牌文档](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
-
-另建 `config/web_password`，一行填写至少 12 字符的管理密码。默认用户名为 `admin`，可用 `RK_WEB_USER` 修改。确保只有运行账号及授权管理员能读取这两个文件。
 
 4. 拉取和启动项目。以后 ACR 构建完成后，用相同命令拉取新镜像并重新创建容器。
 
@@ -25,7 +23,13 @@ docker compose run --rm repo-keeper list
 docker compose up -d
 ```
 
-5. 打开 `http://群晖IP:12087` 并登录。可用 `RK_WEB_PORT` 修改宿主端口。面板默认供可信内网使用，经反向代理访问时请使用 HTTPS，按部署方式设置 `RK_BIND_ADDRESS` 或防火墙规则。群晖同步仍指向 `storage/backups/`。
+5. 打开 `http://群晖IP:12087` 并登录。面板供可信内网使用，经反向代理访问时请使用 HTTPS。
+
+## 群晖同步目录
+
+在群晖的备份或同步任务中选择 **`compose.yaml` 所在目录下的 `storage/backups/`**。例如，项目放在 `/volume1/docker/repo-keeper` 时，同步路径就是 `/volume1/docker/repo-keeper/storage/backups/`。目录在写入备份时创建，每个项目的 Bundle、清单、源码 ZIP 和所需 LFS 文件都保存在这里。
+
+只同步这个子目录。项目根目录、`config/`、`data/` 和 `storage/staging/` 分别含有部署配置、凭据、运行状态或临时文件。
 
 ## 使用管理后台
 
@@ -42,7 +46,7 @@ docker build --platform linux/amd64 -t repo-keeper:1.1.0-amd64 .
 docker save -o repo-keeper-1.1.0-amd64.tar repo-keeper:1.1.0-amd64
 ```
 
-ARM64 主机替换命令中的架构。群晖离线导入对应的 tar 镜像后，将 `.env` 的 `RK_IMAGE` 设为导入的本地标签，并设 `RK_PULL_POLICY=never`。本地同时构建两种架构后可运行 `python3 scripts/package.py` 生成安装包。凭据、运行数据和备份不进入构建上下文。
+ARM64 主机替换命令中的架构。群晖离线导入对应的 tar 镜像后，直接把 Compose 的 `image` 改为导入的本地标签，并添加 `pull_policy: never`。本地同时构建两种架构后可运行 `python3 scripts/package.py` 生成安装包，包内 Compose 已设置对应的本地镜像。凭据、运行数据和备份不进入构建上下文。
 
 本地开发环境支持 Python 3.9+、Git、Git LFS 和时区数据，适用于 Linux/macOS。
 
@@ -56,7 +60,7 @@ python3 -m venv .venv
 
 ## 配置和结果
 
-配置项见 [config.example.yaml](config.example.yaml)。可通过容器环境变量 RK_ 加大写键名覆盖，例如 RK_WORKERS=1。Compose 的 .env 仅用于替换 compose.yaml 中引用的变量。时间字符串请加引号。默认并发 2，Git 或 API 暂时失败最多重试 3 次。每次 Git 子进程超时 1 小时。空间下限是预检阈值，请另预留打包、校验和并发任务所需的临时空间。
+配置项见 [config.example.yaml](config.example.yaml)。时间字符串请加引号。默认并发 2，Git 或 API 暂时失败最多重试 3 次。每次 Git 子进程超时 1 小时。空间下限是预检阈值，请另预留打包、校验和并发任务所需的临时空间。
 
 - 默认覆盖令牌可见的自有仓库，包括归档、Fork 和私有项目。令牌未授权的私有仓库可能无法发现。extra_repos 只适用于同一令牌可读的额外项目。空仓库只记录状态。列表分页失败时本轮终止。已知项目消失时报告 missing 并保留本地副本。
 - 每个项目的目录形如 `storage/backups/github/owner/name--123456/`。按数字 ID 识别改名。默认保留 3 次变化的完整 Bundle 及清单，keep 设为 0 可关闭历史轮换。额外保留 1 份默认分支 ZIP，由 zip 和 zip_exclude 控制。每次新的 Git 版本都需要按整包估算同步量。

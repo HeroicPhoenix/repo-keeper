@@ -1,9 +1,7 @@
 services:
   repo-keeper:
-    image: "${RK_IMAGE:-crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com/machenkai/repo-keeper:latest}"
+    image: crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com/machenkai/repo-keeper:latest
     container_name: repo-keeper
-    pull_policy: "${RK_PULL_POLICY:-missing}"
-    user: "${PUID:-1000}:${PGID:-1000}"
     restart: always
     init: true
     read_only: true
@@ -13,24 +11,16 @@ services:
     tmpfs:
       - /tmp:mode=1777
     environment:
-      TZ: Asia/Shanghai
-      PORT: "8080"
-      RK_WEB_HOST: "0.0.0.0"
-      RK_WEB_USER: "${RK_WEB_USER:-admin}"
+      RK_WEB_USER: "admin"
+      RK_WEB_PASSWORD: "" # 在群晖上填写至少 12 个字符的管理密码
     ports:
-      - "${RK_BIND_ADDRESS:-0.0.0.0}:${RK_WEB_PORT:-12087}:8080"
+      - "12087:8080"
     volumes:
       - ./config:/work/config:ro
       - ./data:/work/data
       - ./storage:/work/storage
-    networks:
-      - repo-keeper-net
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-
-networks:
-  repo-keeper-net:
-    driver: bridge
