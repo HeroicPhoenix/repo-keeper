@@ -35,20 +35,20 @@
 │   ├── mirrors/123456.git/
 │   ├── state.sqlite3
 │   └── reports/
-└── storage/
-    └── backups/                    # 可独立挂载到群晖共享目录
-        ├── .staging/               # 与正式归档在同一个挂载内
-        └── github/                 # 群晖同步此目录
-            └── my-account/
-                ├── project-a--123456/
-                │   ├── 2026-12-31T020000Z.bundle
-                │   ├── 2026-12-31T020000Z.json
-                │   └── source-main-a1b2c3d4.zip
-                └── project-b--789012/
-                    ├── 2026-12-31T020000Z.bundle
-                    ├── 2026-12-31T020000Z.json
-                    ├── lfs-8c91e20f.tar
-                    └── source-main-c3d4e5f6.zip
+├── storage/                        # 恢复结果可以放在这里
+└── backups/                        # 可独立挂载到群晖共享目录
+    ├── .staging/                   # 与正式归档在同一个挂载内
+    └── github/                     # 群晖同步此目录
+        └── my-account/
+            ├── project-a--123456/
+            │   ├── 2026-12-31T020000Z.bundle
+            │   ├── 2026-12-31T020000Z.json
+            │   └── source-main-a1b2c3d4.zip
+            └── project-b--789012/
+                ├── 2026-12-31T020000Z.bundle
+                ├── 2026-12-31T020000Z.json
+                ├── lfs-8c91e20f.tar
+                └── source-main-c3d4e5f6.zip
 ```
 
 示例仅展示各项目的一个版本，文件名使用 UTC 时间和简写摘要。实际清单记录完整哈希。目录采用首次发现的仓库名和 GitHub 数字 ID，改名后沿用原目录，在清单中更新当前名称。删除后同名新建的项目独立保存。

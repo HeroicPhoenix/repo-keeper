@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 OUT = ROOT / "dist" / "release" / VERSION
 
 
@@ -32,7 +32,8 @@ def package(arch):
         z.writestr("compose.yaml", compose)
         z.write(ROOT / "config.example.yaml", "config/config.yaml")
         z.writestr("data/", "")
-        z.writestr("storage/backups/", "")
+        z.writestr("storage/", "")
+        z.writestr("backups/", "")
         z.writestr("安装说明.txt", (
             f"Repo Keeper {VERSION}  ·  {arch}\n\n"
             f"1. 用群晖 Container Manager 导入 {tar.name}。\n"

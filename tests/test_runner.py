@@ -115,6 +115,7 @@ class RunnerTest(unittest.TestCase):
         with patch("repo_keeper.runner.discover", return_value=[item]), \
              patch("repo_keeper.runner.update", side_effect=lambda repo, url, branch, _: update_mirror(repo, url, branch)):
             self.assertTrue(run(self.cfg))
-        self.assertTrue(list((self.cfg.backups / "github").rglob("*.bundle")))
-        self.assertTrue((self.cfg.backups / ".staging").is_dir())
-        self.assertFalse((self.cfg.storage / "staging").exists())
+        backups = self.root / "backups"
+        self.assertTrue(list((backups / "github").rglob("*.bundle")))
+        self.assertTrue((backups / ".staging").is_dir())
+        self.assertFalse((self.root / "storage" / "backups").exists())

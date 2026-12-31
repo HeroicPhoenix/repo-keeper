@@ -12,4 +12,4 @@ services:
       - ./config:/work/config:ro
       - ./data:/work/data
       - ./storage:/work/storage
-      - ./storage/backups:/work/storage/backups # 可将左侧改为群晖共享目录的绝对路径
+      - ./backups:/work/backups # 可将左侧改为群晖共享目录的绝对路径

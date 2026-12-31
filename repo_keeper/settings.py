@@ -35,7 +35,7 @@ class Settings:
 
     @property
     def backups(self):
-        return self.storage / "backups"
+        return self.root / "backups"
 
 
 def load(root):

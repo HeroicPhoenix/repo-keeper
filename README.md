@@ -9,7 +9,7 @@
 3. 准备下列目录。升级时沿用原来的三个挂载目录，保留已有备份和历史。镜像默认以 UID/GID `1000:1000` 运行，需能读取 `config/`，并写入 `data/` 和 `storage/`。如果现有文件归其他用户所有，可在 Compose 服务中直接填写对应的 `user: "UID:GID"`。
 
 ```sh
-mkdir -p config data storage/backups
+mkdir -p config data storage backups
 cp -n config.example.yaml config/config.yaml
 ```
 
@@ -29,9 +29,11 @@ docker compose up -d
 
 ## 群晖同步目录
 
-Compose 为备份目录提供单独的挂载 `./storage/backups:/work/storage/backups`。默认可继续使用原来的备份目录。要改用其他共享目录或硬盘，只改这行左侧的群晖路径，例如 `/volume2/github-backups:/work/storage/backups`。请先创建目录并授予容器运行用户写入权限。如需保留历史，停掉旧容器后把原备份目录的 `github/` 复制到新目录，再用新版镜像启动。第一次使用独立挂载前，请确保已拉取包含此功能的镜像。
+Compose 将项目下的 `./backups` 挂载到容器的 `/work/backups`。要改用其他共享目录或硬盘，只改这行左侧的群晖路径，例如 `/volume2/github-backups:/work/backups`。请先创建目录并授予容器运行用户写入权限。`./storage` 可用于存放恢复结果，程序的镜像缓存和运行记录保存在 `./data`。
 
-在群晖同步任务中选择该挂载目录下的 **`github/`**。沿用默认挂载且项目位于 `/volume1/docker/repo-keeper` 时，路径为 `/volume1/docker/repo-keeper/storage/backups/github/`。使用上面的独立目录时，路径为 `/volume2/github-backups/github/`。
+在群晖同步任务中选择该挂载目录下的 **`github/`**。默认路径为项目目录下的 `backups/github/`。使用上面的独立目录时，路径为 `/volume2/github-backups/github/`。
+
+从旧版升级时，先拉取新版镜像。如果已有归档存放在 `./storage/backups`，可在停掉旧容器后将其中的 `github/` 复制到新目录，也可把挂载直接写成 `./storage/backups:/work/backups` 以继续使用原目录。
 
 软件会在同一个挂载内的 `.staging/` 创建临时包，使校验完成的文件可以原子发布到 `github/`。同步范围只需覆盖 `github/` 内的 Bundle、清单、源码 ZIP 和所需 LFS 文件。
 
@@ -46,8 +48,8 @@ Compose 为备份目录提供单独的挂载 `./storage/backups:/work/storage/ba
 ## 从源码构建
 
 ```sh
-docker build --platform linux/amd64 -t repo-keeper:1.1.1-amd64 .
-docker save -o repo-keeper-1.1.1-amd64.tar repo-keeper:1.1.1-amd64
+docker build --platform linux/amd64 -t repo-keeper:1.1.2-amd64 .
+docker save -o repo-keeper-1.1.2-amd64.tar repo-keeper:1.1.2-amd64
 ```
 
 ARM64 主机替换命令中的架构。群晖离线导入对应的 tar 镜像后，直接把 Compose 的 `image` 改为导入的本地标签，并添加 `pull_policy: never`。本地同时构建两种架构后可运行 `python3 scripts/package.py` 生成安装包，包内 Compose 已设置对应的本地镜像。凭据、运行数据和备份不进入构建上下文。
@@ -77,7 +79,7 @@ python3 -m venv .venv
 将选定项目的 JSON、同名 Bundle 和清单中列出的 LFS 包放在同一目录，保留文件名。历史 ZIP 可以缺省。以下命令无需账号令牌、原始仓库和运行数据库。把示例路径换成实际清单路径，输出必须是新目录。
 
 ```sh
-manifest=/work/storage/backups/github/owner/name--123456/20261231T020000000000Z.json
+manifest=/work/backups/github/owner/name--123456/20261231T020000000000Z.json
 docker compose run --rm repo-keeper verify "$manifest"
 docker compose run --rm repo-keeper restore "$manifest" /work/storage/restored/project
 docker compose run --rm repo-keeper restore "$manifest" /work/storage/restored/project.git --mirror
