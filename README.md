@@ -25,6 +25,8 @@ docker compose up -d
 
 5. 打开 `http://群晖IP:12087` 并登录。面板供可信内网使用，经反向代理访问时请使用 HTTPS。
 
+容器默认使用镜像内可写的 `/tmp`。如果自行开启 `read_only: true`，需要为 `/tmp` 提供可写挂载。
+
 ## 群晖同步目录
 
 Compose 为备份目录提供单独的挂载 `./storage/backups:/work/storage/backups`。默认可继续使用原来的备份目录。要改用其他共享目录或硬盘，只改这行左侧的群晖路径，例如 `/volume2/github-backups:/work/storage/backups`。请先创建目录并授予容器运行用户写入权限。如需保留历史，停掉旧容器后把原备份目录的 `github/` 复制到新目录，再用新版镜像启动。第一次使用独立挂载前，请确保已拉取包含此功能的镜像。

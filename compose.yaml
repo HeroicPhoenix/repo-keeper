@@ -3,8 +3,6 @@ services:
     image: crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com/machenkai/repo-keeper:latest
     container_name: repo-keeper
     restart: always
-    tmpfs:
-      - /tmp:mode=1777
     environment:
       RK_WEB_USER: "admin"
       RK_WEB_PASSWORD: "" # 在群晖上填写至少 12 个字符的管理密码
