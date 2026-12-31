@@ -1,3 +1,7 @@
 **
 !repo_keeper/
 !repo_keeper/*.py
+!repo_keeper/static/
+!repo_keeper/static/*.html
+!repo_keeper/static/*.css
+!repo_keeper/static/*.js

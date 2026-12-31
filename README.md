@@ -1,44 +1,48 @@
 # Repo Keeper
 
-按项目备份 GitHub 个人账号下的代码和历史。容器每天在北京时间 02:00 检查仓库，新项目自动加入，已有项目用本地裸镜像增量拉取。只把 `storage/backups/` 交给群晖同步。无需数据库服务和入站端口。
+按项目备份 GitHub 个人账号下的代码和历史。容器每天在北京时间 02:00 检查仓库，新项目自动加入，已有项目用本地裸镜像增量拉取。只把 `storage/backups/` 交给群晖同步。网页管理后台与备份任务共用一个 Python 镜像及本地 SQLite 数据。
 
-## 在群晖安装
+## 在群晖部署
 
-1. 在群晖安装 Container Manager。通过 SSH 执行 `uname -m` 确认平台。Intel/AMD 的 `x86_64` 对应 `amd64`，`aarch64` 对应 `arm64`。本项目未提供 32 位镜像。
-2. 将对应架构的部署包解压至例如 `/volume1/docker/repo-keeper`，在 Container Manager 的映像页面导入其中的 `.tar` 文件。也可在解压目录执行 `docker load -i repo-keeper-1.0.0-amd64.tar`。ARM 主机替换文件名中的架构。
-3. 使用包内的 `.env`，按运行账号执行 `id -u` 和 `id -g` 的结果修改 PUID、PGID。确保该账号可读 config，可写 data 和 storage，群晖同步任务可读 backups。程序生成文件默认只允许属主访问。若从源码安装，先按下节构建，复制 `.env.example` 为 `.env`，核对 RK_ARCH。
-4. 创建配置和凭据。部署包已经提供 `config/config.yaml`。从源码安装时先执行以下命令，已有配置请保留。
+1. 在 Container Manager 创建项目，使用仓库的 `compose.yaml`，并复制 `.env.example` 为 `.env`。默认镜像为 `crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com/machenkai/repo-keeper:latest`。如果 ACR 仓库路径不同，用 `RK_IMAGE` 覆盖。私有镜像需先在 Container Manager 添加 ACR 登录凭据，或在群晖上执行 `docker login crpi-v2fmzydhnzmlpzjc.cn-shanghai.personal.cr.aliyuncs.com`。
+2. 设置 `.env` 的 PUID、PGID。备份进程需要读取 `config/`，写入 `data/` 和 `storage/`。升级时沿用这三个目录，已有备份与历史会继续可用。
+3. 在项目目录执行以下命令。已有配置请保留。
 
 ```sh
 mkdir -p config data storage
 cp -n config.example.yaml config/config.yaml
 ```
 
-在 [GitHub 新建细粒度令牌](https://github.com/settings/personal-access-tokens/new)，选择个人账号、All repositories 和 Contents 只读，保留 Metadata 只读。将令牌单独写入 `config/github_token`，只有令牌一行，不带引号。限制该文件的读取权限并留意到期时间。无需为备份授予写入权限。可参考 [GitHub 令牌文档](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) 和 [仓库列表接口](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user)。
+将 GitHub 的细粒度令牌填入 `config/github_token`，一行纯文本。备份个人账号全部现有及未来的仓库时，选择个人账号、All repositories 和 Contents 只读，保留 Metadata 只读。[GitHub 令牌文档](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
 
-5. 在项目根目录使用下列命令，或在 Container Manager 中以现有 `compose.yaml` 创建项目。首次安装建议先核对列表，尤其是私有仓库，再启动常驻服务。
+另建 `config/web_password`，一行填写至少 12 字符的管理密码。默认用户名为 `admin`，可用 `RK_WEB_USER` 修改。确保只有运行账号及授权管理员能读取这两个文件。
+
+4. 拉取和启动项目。以后 ACR 构建完成后，用相同命令拉取新镜像并重新创建容器。
 
 ```sh
-docker compose config --quiet
+docker compose pull
 docker compose run --rm repo-keeper list
 docker compose up -d
-docker compose logs -f --tail=50
 ```
 
-首次启动会补跑最近一次到期任务，随后每日一次。已经手动运行过当期任务时不会重复补跑。修改配置后重启服务，新令牌可直接替换文件。失败时查阅日志和 `data/reports/*.json`，修复后用 `docker compose run --rm repo-keeper run` 立即重试。常驻进程会在下个计划时间继续，进程存活本身不代表最近的备份成功。
+5. 打开 `http://群晖IP:12087` 并登录。可用 `RK_WEB_PORT` 修改宿主端口。面板默认供可信内网使用，经反向代理访问时请使用 HTTPS，按部署方式设置 `RK_BIND_ADDRESS` 或防火墙规则。群晖同步仍指向 `storage/backups/`。
 
-如使用群晖任务计划，只需定时在项目根目录执行 `docker compose run --rm repo-keeper run`，无需启动常驻服务。同一个 data 目录中有进程锁。
+## 使用管理后台
+
+- **备份概览**显示最近一次运行统计、最近 10 次备份趋势、当前任务和下次执行时间。可以立即启动一次备份，同步显示拉取、检查打包和重试等事件。
+- **运行历史**支持分页和单次运行详情，包含每个仓库的结果、写入大小、耗时和运行日志。旧 JSON 报告仍可查看，详情会根据旧报告记录的结果还原可用日志。
+- **定时设置**支持每天、每周或每隔数小时，时间按选定时区解释。设置保存在 `data/schedule.json`，优先于 `config.yaml` 或环境提供的初始时间。保存后从下一次计划时间执行。默认北京时间 02:00，首次启动会补跑最近一次到期任务。重启时错过多次计划只补跑最近的一次。
+- 任务问题可在运行详情、`data/reports/` 或 `docker compose logs --tail=100 repo-keeper` 查看。命令行仍可使用 `docker compose run --rm repo-keeper run` 手动执行。自动和手动任务共用同一个运行锁。
+- 如果只需要命令行调度，可让容器执行 `serve`，或使用群晖任务计划调用 `run`。同一份数据目录建议只启用一个调度服务。
 
 ## 从源码构建
 
 ```sh
-cp -n .env.example .env
-# 按平台修改 .env，下面以 x86_64 为例
-docker build --platform linux/amd64 -t repo-keeper:1.0.0-amd64 .
-docker save -o repo-keeper-1.0.0-amd64.tar repo-keeper:1.0.0-amd64
+docker build --platform linux/amd64 -t repo-keeper:1.1.0-amd64 .
+docker save -o repo-keeper-1.1.0-amd64.tar repo-keeper:1.1.0-amd64
 ```
 
-镜像使用 Alpine、Python、PyYAML、Git 和 Git LFS。Compose 只使用本地镜像。更换平台时同步修改构建平台、标签和 .env。备份文件、凭据和镜像包不会加入构建上下文。
+ARM64 主机替换命令中的架构。群晖离线导入对应的 tar 镜像后，将 `.env` 的 `RK_IMAGE` 设为导入的本地标签，并设 `RK_PULL_POLICY=never`。本地同时构建两种架构后可运行 `python3 scripts/package.py` 生成安装包。凭据、运行数据和备份不进入构建上下文。
 
 本地开发环境支持 Python 3.9+、Git、Git LFS 和时区数据，适用于 Linux/macOS。
 

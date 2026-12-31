@@ -7,8 +7,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "dist" / "release"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+OUT = ROOT / "dist" / "release" / VERSION
 
 
 def package(arch):
@@ -22,7 +22,8 @@ def package(arch):
         config = json.load(image.extractfile(manifest["Config"]))
         if tag not in manifest["RepoTags"] or config["architecture"] != arch:
             raise ValueError("Wrong Docker image or architecture")
-    env = (ROOT / ".env.example").read_text().replace("RK_ARCH=amd64", "RK_ARCH=" + arch)
+    env = (ROOT / ".env.example").read_text()
+    env += f"\nRK_IMAGE={tag}\nRK_PULL_POLICY=never\n"
     output = OUT / (name + "-synology.zip")
     with zipfile.ZipFile(output, "w") as z:
         z.write(tar, tar.name)
@@ -37,8 +38,8 @@ def package(arch):
             f"1. 用群晖 Container Manager 导入 {tar.name}。\n"
             "2. 显示隐藏文件，按群晖实际运行账号设置 .env 内的 PUID、PGID。\n"
             "3. 新建纯文本文件 config/github_token，写入 GitHub 只读令牌。\n"
-            "4. 确认运行账号能读 config，能写 data 和 storage。\n"
-            "5. 使用 compose.yaml 创建项目。首次启动自动执行备份。\n"
+            "4. 将至少 12 字符的管理密码写入 config/web_password，确认挂载目录权限。\n"
+            "5. 使用 compose.yaml 创建项目。默认从群晖 IP 的 12087 端口访问管理页。\n"
             "6. 仅将 storage/backups 交给群晖同步。详细步骤及恢复方法见 README.md。\n"
         ))
     with zipfile.ZipFile(output) as z:

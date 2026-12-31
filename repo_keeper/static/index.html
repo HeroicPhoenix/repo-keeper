@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Repo Keeper · 备份管理</title>
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <aside class="rail">
+    <a class="brand" href="#overview">
+      <span class="mark" aria-hidden="true">↳</span>
+      <span>Repo Keeper<small>仓库备份管理</small></span>
+    </a>
+    <nav aria-label="主导航">
+      <a href="#overview" data-page="overview"><span aria-hidden="true">▦</span> 备份概览</a>
+      <a href="#history" data-page="history"><span aria-hidden="true">◷</span> 运行历史</a>
+      <a href="#schedule" data-page="schedule"><span aria-hidden="true">⚙</span> 定时设置</a>
+    </nav>
+    <div class="rail-foot">GitHub → NAS</div>
+  </aside>
+  <main>
+    <header class="top"><span>工作台 <b>/</b> <span id="crumb">备份概览</span></span>
+      <span id="connection" class="connection" role="status">连接中</span></header>
+    <div class="content">
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="view" aria-live="off"><p class="loading">正在读取备份状态…</p></div>
+    </div>
+  </main>
+  <dialog id="details" aria-labelledby="detail-title">
+    <div class="dialog-head"><h2 id="detail-title">运行详情</h2><button class="plain close" id="close-details" aria-label="关闭详情">×</button></div>
+    <div id="detail-body"></div>
+  </dialog>
+</body>
+</html>
